@@ -13,10 +13,20 @@ def assert_clear_path(test, path, obstacles):
         for ox, oy in obstacles:
             t = max(0, min(1, ((ox - start["x"]) * dx + (oy - start["y"]) * dy) / length_squared))
             distance = math.hypot(start["x"] + t * dx - ox, start["y"] + t * dy - oy)
-            test.assertGreater(distance, 55)
+            test.assertGreaterEqual(distance + 1e-5, 40 * math.sqrt(3))
 
 
 class DiscMoveTests(unittest.TestCase):
+    def test_discs_wedged_by_touching_neighbors_are_not_selectable(self):
+        game = Game()
+        self.assertTrue(game.move_piece(2, 0)["success"])
+        self.assertTrue(game.move_disc(2, -1, 2, -3)["success"])
+        self.assertTrue(game.move_piece(3, 2)["success"])
+        moves = game.get_state()["possibleDiscMoves"]
+        self.assertNotIn("1,-1", moves)
+        self.assertNotIn("1,-2", moves)
+        self.assertTrue(moves)
+
     def test_formerly_inner_disc_can_move_after_legal_turns(self):
         game = Game()
         self.assertTrue(game.move_piece(0, 3)["success"])
@@ -48,9 +58,14 @@ class DiscMoveTests(unittest.TestCase):
         game._disc_moves = None
         self.assertTrue("1,1" in game.possible_disc_moves())
 
-    def test_narrow_gap_is_reachable_without_collisions(self):
+    def test_gap_between_touching_discs_is_blocked(self):
         obstacles = {(1, 1), (2, -1), (1, -2), (-1, -1), (-2, 1), (-1, 2)}
         paths = Game.disc_sliding_paths((0, 0), [(3, 0)], obstacles)
+        self.assertIsNone(paths[0])
+
+    def test_opposite_touching_discs_allow_sliding_through_tangent_gap(self):
+        obstacles = {(-1, 0), (1, 0)}
+        paths = Game.disc_sliding_paths((0, 0), [(1, -2)], obstacles)
         self.assertIsNotNone(paths[0])
         path = [dict(zip(("x", "y"), point)) for point in paths[0]]
         assert_clear_path(self, path, [Game.disc_pixel(*point) for point in obstacles])
@@ -61,7 +76,14 @@ class DiscMoveTests(unittest.TestCase):
             with self.subTest(mask=mask):
                 obstacles = {point for index, point in enumerate(neighbors) if mask & (1 << index)}
                 path = Game.disc_sliding_paths((0, 0), [(4, 0)], obstacles)[0]
-                self.assertEqual(path is None, mask == 63)
+                # The touching neighbors must all fit in a semicircle for
+                # the central disc to have any direction in which it can move.
+                movable = any(
+                    all((index - start) % 6 <= 3
+                        for index in range(6) if mask & (1 << index))
+                    for start in range(6)
+                )
+                self.assertEqual(path is not None, movable)
                 if path is not None:
                     pixel_path = [dict(zip(("x", "y"), point)) for point in path]
                     assert_clear_path(self, pixel_path, [Game.disc_pixel(*point) for point in obstacles])

@@ -9,7 +9,7 @@
 
 ### ✅ Board Discs
 - **No numbers** inside the board discs
-- 19 hexagonal positions displayed as circles (radius 30)
+- 19 hexagonal positions displayed as circles (radius 32.5)
 - Different shading for inner rings vs outer ring
 
 ### ✅ Player Turn Control

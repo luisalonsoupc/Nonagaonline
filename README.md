@@ -18,7 +18,9 @@ Players alternate turns:
 2. Select a blue-ringed, unoccupied movable disc and click a dashed position to place it.
    The position must be empty and touch at least two other discs; the disc moved by
    the opponent on the previous turn cannot be moved. A disc must also have a
-   clear sliding path to its destination without touching another disc.
+   clear sliding path to its destination without overlapping or moving another disc.
+   For this rule, adjacent discs count as touching even though they are drawn
+   with a small gap.
 
 Selected pieces and discs are highlighted. You may change your selection before
 choosing a destination. Each move is final; after the disc is placed, the turn

@@ -4,6 +4,7 @@ Abstract strategy game for 2 players with hexagonal board
 """
 
 from collections import deque
+from itertools import combinations
 import math
 
 HEX_DIRECTIONS = [
@@ -212,62 +213,129 @@ class Game:
 
     @staticmethod
     def disc_sliding_paths(start, targets, obstacles):
-        """Find paths through unoccupied hex positions, returning pixel coordinates."""
+        """Find collision-free paths assuming neighboring board discs touch."""
         if not targets:
             return []
 
-        positions = [start, *targets, *obstacles]
-        min_q = min(q for q, _ in positions) - 2
-        max_q = max(q for q, _ in positions) + 2
-        min_r = min(r for _, r in positions) - 2
-        max_r = max(r for _, r in positions) + 2
-        previous = {start: None}
-        queue = deque([start])
-        remaining_targets = set(targets)
+        centers = [Game.disc_pixel(*point) for point in sorted(obstacles)]
+        endpoints = [Game.disc_pixel(*start)] + [Game.disc_pixel(*target) for target in targets]
+        diameter = 40 * math.sqrt(3)
+        clearance_squared = diameter ** 2
+        tolerance = clearance_squared * 1e-10
+        all_points = endpoints + centers
+        left = min(point[0] for point in all_points) - 2 * diameter
+        right = max(point[0] for point in all_points) + 2 * diameter
+        top = min(point[1] for point in all_points) - 2 * diameter
+        bottom = max(point[1] for point in all_points) + 2 * diameter
 
-        # Empty neighboring positions have 60px clearance, exceeding the 55px
-        # disc diameter. Adjacent occupied positions form impassable barriers,
-        # so the empty hex grid covers every reachable region.
-        while queue and remaining_targets:
-            q, r = queue.popleft()
-            remaining_targets.discard((q, r))
-            for direction in HEX_DIRECTIONS:
-                neighbor = (q + direction["q"], r + direction["r"])
-                if (min_q <= neighbor[0] <= max_q and min_r <= neighbor[1] <= max_r and
-                        neighbor not in obstacles and neighbor not in previous):
-                    previous[neighbor] = (q, r)
-                    queue.append(neighbor)
+        def distance_squared(a, b):
+            return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2
+
+        nodes = []
+        node_indices = {}
+
+        def add_node(point):
+            if any(distance_squared(point, center) < clearance_squared - tolerance for center in centers):
+                return None
+            key = (round(point[0], 7), round(point[1], 7))
+            if key not in node_indices:
+                node_indices[key] = len(nodes)
+                nodes.append(point)
+            return node_indices[key]
+
+        endpoint_indices = [add_node(point) for point in endpoints]
+        for point in ((left, top), (left, bottom), (right, top), (right, bottom)):
+            add_node(point)
+
+        # The free portions of the Voronoi diagram are a roadmap for moving
+        # around equal-sized discs, including passages that are exactly tangent.
+        def add_voronoi_node(point, center):
+            if not (left - 1e-7 <= point[0] <= right + 1e-7 and
+                    top - 1e-7 <= point[1] <= bottom + 1e-7):
+                return
+            radius_squared = distance_squared(point, center)
+            if all(distance_squared(point, other) >= radius_squared - tolerance for other in centers):
+                add_node(point)
+
+        for a, b, c in combinations(centers, 3):
+            bx, by = b[0] - a[0], b[1] - a[1]
+            cx, cy = c[0] - a[0], c[1] - a[1]
+            determinant = 2 * (bx * cy - by * cx)
+            if abs(determinant) < 1e-8:
+                continue
+            b2, c2 = bx * bx + by * by, cx * cx + cy * cy
+            point = (a[0] + (b2 * cy - c2 * by) / determinant,
+                     a[1] + (bx * c2 - cx * b2) / determinant)
+            add_voronoi_node(point, a)
+
+        for a, b in combinations(centers, 2):
+            nx, ny = b[0] - a[0], b[1] - a[1]
+            midpoint = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+            if abs(ny) > 1e-8:
+                for x in (left, right):
+                    add_voronoi_node((x, midpoint[1] - nx * (x - midpoint[0]) / ny), a)
+            if abs(nx) > 1e-8:
+                for y in (top, bottom):
+                    add_voronoi_node((midpoint[0] - ny * (y - midpoint[1]) / nx, y), a)
+
+        # Connect an endpoint inside a Voronoi cell to its boundary by moving
+        # directly away from the nearest obstacle.
+        for point in endpoints:
+            if not centers:
+                break
+            nearest = min(centers, key=lambda center: distance_squared(point, center))
+            vx, vy = point[0] - nearest[0], point[1] - nearest[1]
+            if abs(vx) + abs(vy) < 1e-8:
+                continue
+            limits = []
+            if vx > 1e-8:
+                limits.append((right - point[0]) / vx)
+            elif vx < -1e-8:
+                limits.append((left - point[0]) / vx)
+            if vy > 1e-8:
+                limits.append((bottom - point[1]) / vy)
+            elif vy < -1e-8:
+                limits.append((top - point[1]) / vy)
+            for other in centers:
+                slope = 2 * (vx * (nearest[0] - other[0]) + vy * (nearest[1] - other[1]))
+                if slope < -1e-8:
+                    difference = distance_squared(point, other) - distance_squared(point, nearest)
+                    limits.append(max(0, difference / -slope))
+            distance = min(limits)
+            add_node((point[0] + distance * vx, point[1] + distance * vy))
 
         def segment_clear(a, b):
             dx, dy = b[0] - a[0], b[1] - a[1]
             length_squared = dx * dx + dy * dy
-            for q, r in obstacles:
-                x, y = Game.disc_pixel(q, r)
+            for x, y in centers:
                 t = max(0, min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / length_squared))
-                if (a[0] + t * dx - x) ** 2 + (a[1] + t * dy - y) ** 2 < 59.5 ** 2:
+                if (a[0] + t * dx - x) ** 2 + (a[1] + t * dy - y) ** 2 < clearance_squared - tolerance:
                     return False
             return True
 
+        if endpoint_indices[0] is None:
+            return [None] * len(targets)
+        previous = {endpoint_indices[0]: None}
+        queue = deque([endpoint_indices[0]])
+        remaining = {index for index in endpoint_indices[1:] if index is not None}
+        while queue and remaining:
+            index = queue.popleft()
+            remaining.discard(index)
+            for next_index, point in enumerate(nodes):
+                if next_index not in previous and segment_clear(nodes[index], point):
+                    previous[next_index] = index
+                    queue.append(next_index)
+
         paths = []
-        for target in targets:
-            if target not in previous:
+        for index in endpoint_indices[1:]:
+            if index not in previous:
                 paths.append(None)
                 continue
             path = []
-            position = target
-            while position is not None:
-                path.append(Game.disc_pixel(*position))
-                position = previous[position]
-            path.reverse()
-            simplified = [path[0]]
-            index = 0
-            while index < len(path) - 1:
-                next_index = len(path) - 1
-                while next_index > index + 1 and not segment_clear(path[index], path[next_index]):
-                    next_index -= 1
-                simplified.append(path[next_index])
-                index = next_index
-            paths.append(simplified)
+            while index is not None:
+                path.append(nodes[index])
+                index = previous[index]
+            paths.append(list(reversed(path)))
         return paths
 
     def get_adjacent_positions(self, q, r):

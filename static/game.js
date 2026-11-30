@@ -445,7 +445,7 @@ class GameApp {
         return Array.from(positions.values()).map(position => {
             const pos = this.hexToPixel(position.q, position.r);
             const visible = selected && selected.some(target => target.q === position.q && target.r === position.r);
-            return `<circle class="disc-destination${visible ? " visible" : ""}" data-q="${position.q}" data-r="${position.r}" cx="${pos.x}" cy="${pos.y}" r="30"
+            return `<circle class="disc-destination${visible ? " visible" : ""}" data-q="${position.q}" data-r="${position.r}" cx="${pos.x}" cy="${pos.y}" r="32.5"
                 onclick="app.moveDiscToPosition(${position.q}, ${position.r})" />`;
         }).join("");
     }
@@ -609,12 +609,12 @@ class GameApp {
                     ${isHighlighted ? `onclick="app.movePieceToDisc(${disc.q}, ${disc.r})"` :
                         isMovable ? `onclick="app.selectDisc(${disc.q}, ${disc.r})"` : ""}
                 >
-                    <circle cx="${pos.x}" cy="${pos.y + 2}" r="27.5"
+                    <circle cx="${pos.x}" cy="${pos.y + 2}" r="32.5"
                         fill="${isOuter ? "#a5a5a5" : "#929292"}" stroke="#777" stroke-width="1" filter="url(#disc-shadow)" />
-                    <circle cx="${pos.x}" cy="${pos.y - 2}" r="27.5"
+                    <circle cx="${pos.x}" cy="${pos.y - 2}" r="32.5"
                         fill="${isOuter ? "#e0e0e0" : "#d0d0d0"}" stroke="#999" stroke-width="1" />
-                    <circle class="destination-ring" cx="${pos.x}" cy="${pos.y - 2}" r="24" />
-                    <circle class="movable-ring" cx="${pos.x}" cy="${pos.y - 2}" r="24" />
+                    <circle class="destination-ring" cx="${pos.x}" cy="${pos.y - 2}" r="29" />
+                    <circle class="movable-ring" cx="${pos.x}" cy="${pos.y - 2}" r="29" />
                 </g>
             `;
         }
