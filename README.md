@@ -1,6 +1,6 @@
 # Nonagaonline - Abstract Strategy Game
 
-A web-based multiplayer game for two players with hexagonal board layout.
+A web-based game for two players, or one player against the AI, with a hexagonal board layout.
 
 ## Game Rules
 
@@ -42,6 +42,12 @@ python app.py
 
 The game will be available at: `http://localhost:5000`
 
+### Playing Against the AI
+
+Enter your name and select "Play Against AI". You play red and move first; the
+computer plays black and moves its piece and disc automatically. AI games are
+not listed in the multiplayer lobby.
+
 ### Testing with Two Players
 
 1. Open `http://localhost:5000` in one browser/tab (Player 1 - Red)
@@ -80,6 +86,7 @@ nonagaonline/
 ## Features
 
 - Real-time multiplayer via WebSocket
+- Single-player games against a computer opponent
 - Hexagonal grid coordinate system
 - Complete game logic with win detection
 - Responsive UI with mobile support

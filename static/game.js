@@ -38,7 +38,9 @@ class GameApp {
                 this.renderError();
             } else {
                 this.sessionLost = true;
-                this.error = "Connection lost. Both players must refresh and start a new game.";
+                this.error = this.gameState && this.gameState.isAiGame
+                    ? "Connection lost. Refresh to start a new game."
+                    : "Connection lost. Both players must refresh and start a new game.";
                 this.render();
             }
         });
@@ -76,7 +78,7 @@ class GameApp {
         this.gameId = data.gameId;
         this.playerColor = data.playerColor;
         this.gameState = data.state;
-        this.phase = "waiting";
+        this.phase = data.state.isAiGame ? "playing" : "waiting";
         this.render();
     }
 
@@ -266,6 +268,13 @@ class GameApp {
         }
     }
 
+    playAgainstAi() {
+        const playerName = this.getPlayerName();
+        if (playerName) {
+            socket.emit("CREATE_GAME", { playerName, opponent: "ai" });
+        }
+    }
+
     joinGame() {
         const playerName = this.getPlayerName();
         if (!playerName) {
@@ -441,12 +450,15 @@ class GameApp {
         return `
             <div class="menu">
                 <h1>Nonagaonline</h1>
-                <p>Abstract strategy game for 2 players</p>
+                <p>Play against a friend or the AI</p>
                 <div id="menuError" class="error-message" role="alert" hidden></div>
                 
                 <div class="menu-actions">
                     <input type="text" id="playerNameInput" placeholder="Your name (create or join)"
                         aria-label="Your name (create or join)" maxlength="40" />
+                    <button onclick="app.playAgainstAi()" class="btn btn-primary">
+                        Play Against AI
+                    </button>
                     <button id="createGameButton" onclick="app.createGame()" class="btn btn-primary">
                         Create Game
                     </button>

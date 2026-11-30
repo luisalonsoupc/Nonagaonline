@@ -7,6 +7,7 @@ from flask import Flask, render_template, jsonify, request
 from flask_socketio import SocketIO, emit, join_room, leave_room
 import uuid
 from threading import Lock
+from ai import choose_disc_move, choose_piece_move
 from game import Game
 
 app = Flask(__name__, template_folder="templates", static_folder="static")
@@ -22,7 +23,10 @@ sessions_lock = Lock()
 
 
 def open_games():
-    return [game_id for game_id, session in game_sessions.items() if session["player2"] is None]
+    return [
+        game_id for game_id, session in game_sessions.items()
+        if session["player2"] is None and not session["is_ai"]
+    ]
 
 
 def broadcast_open_games():
@@ -48,6 +52,7 @@ def session_state(session):
         "red": session["player1_name"],
         "black": session["player2_name"],
     }
+    state["isAiGame"] = session["is_ai"]
     return state
 
 
@@ -107,6 +112,10 @@ def on_create_game(data):
     name = player_name(data)
     if name is None:
         return
+    opponent = data.get("opponent", "player")
+    if opponent not in ("player", "ai"):
+        emit("ERROR", {"message": "Invalid opponent"})
+        return
     with sessions_lock:
         if request.sid in player_to_room:
             emit("ERROR", {"message": "Already in a game"})
@@ -123,7 +132,8 @@ def on_create_game(data):
             "player1_name": name,
             "player2": None,
             "player2_color": "black",
-            "player2_name": None,
+            "player2_name": "AI" if opponent == "ai" else None,
+            "is_ai": opponent == "ai",
             "lock": Lock(),
         }
 
@@ -159,7 +169,7 @@ def on_join_game(data):
             return
 
         session = game_sessions[game_id]
-        if session["player2"] is not None:
+        if session["player2"] is not None or session["is_ai"]:
             emit("ERROR", {"message": "Game is full"})
             return
 
@@ -209,7 +219,7 @@ def on_move_piece(data):
             else session["player2_color"] if sid == session["player2"]
             else None
         )
-        if session["player2"] is None:
+        if session["player2"] is None and not session["is_ai"]:
             emit("ERROR", {"message": "Waiting for opponent"})
             return
         if player_color != game.current_player:
@@ -241,7 +251,7 @@ def on_move_disc(data):
             else session["player2_color"] if sid == session["player2"]
             else None
         )
-        if session["player2"] is None or player_color != game.current_player:
+        if (session["player2"] is None and not session["is_ai"]) or player_color != game.current_player:
             emit("ERROR", {"message": "Not your turn"})
             return
         result = game.move_disc(data.get("fromQ"), data.get("fromR"), data.get("toQ"), data.get("toR"))
@@ -254,6 +264,8 @@ def on_move_disc(data):
             "to": {"q": data["toQ"], "r": data["toR"]},
             "path": result["path"],
         })
+        if session["is_ai"] and game.game_state == "active" and game.current_player == "black":
+            socketio.start_background_task(play_ai_turn, session, game_id)
 
 
 @socketio.on("END_TURN")
@@ -270,6 +282,51 @@ def broadcast_game_state(session, game_id, action):
         {"action": action, "state": state},
         room=game_id,
     )
+
+
+def play_ai_turn(session, game_id):
+    """Play one computer turn using the same game rules as a human."""
+    with session["lock"]:
+        with sessions_lock:
+            if game_sessions.get(game_id) is not session:
+                return
+        game = session["game"]
+        if game.game_state != "active" or game.current_player != "black":
+            return
+
+        move = choose_piece_move(game)
+        if move is None:
+            ai_error(game_id, "AI has no legal piece move")
+            return
+        piece_id, direction = move
+        result = game.move_piece(piece_id, direction)
+        if not result["success"]:
+            ai_error(game_id, result["error"])
+            return
+        broadcast_game_state(session, game_id, {"type": "PIECE_MOVED", "pieceId": piece_id})
+        if game.game_state != "active":
+            return
+
+        move = choose_disc_move(game)
+        if move is None:
+            ai_error(game_id, "AI has no legal disc move")
+            return
+        from_q, from_r, to_q, to_r = move
+        result = game.move_disc(from_q, from_r, to_q, to_r)
+        if not result["success"]:
+            ai_error(game_id, result["error"])
+            return
+        broadcast_game_state(session, game_id, {
+            "type": "DISC_MOVED",
+            "from": {"q": from_q, "r": from_r},
+            "to": {"q": to_q, "r": to_r},
+            "path": result["path"],
+        })
+
+
+def ai_error(game_id, message):
+    app.logger.error("AI game %s: %s", game_id, message)
+    socketio.emit("ERROR", {"message": f"AI could not complete its turn: {message}"}, room=game_id)
 
 
 if __name__ == "__main__":
