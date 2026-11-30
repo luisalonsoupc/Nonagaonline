@@ -271,7 +271,8 @@ class GameApp {
     playAgainstAi() {
         const playerName = this.getPlayerName();
         if (playerName) {
-            socket.emit("CREATE_GAME", { playerName, opponent: "ai" });
+            const playerColor = document.getElementById("aiPlayerColor").value;
+            socket.emit("CREATE_GAME", { playerName, opponent: "ai", playerColor });
         }
     }
 
@@ -398,6 +399,9 @@ class GameApp {
         }
         this.selectedDisc = { q, r };
         const destinations = this.gameState.possibleDiscMoves[key];
+        for (const disc of document.querySelectorAll(".game-board .disc")) {
+            disc.classList.toggle("selected", Number(disc.dataset.q) === q && Number(disc.dataset.r) === r);
+        }
         for (const position of document.querySelectorAll(".disc-destination")) {
             position.classList.toggle("visible", destinations.some(
                 target => target.q === Number(position.dataset.q) && target.r === Number(position.dataset.r)
@@ -456,6 +460,13 @@ class GameApp {
                 <div class="menu-actions">
                     <input type="text" id="playerNameInput" placeholder="Your name (create or join)"
                         aria-label="Your name (create or join)" maxlength="40" />
+                    <div class="ai-options">
+                        <label for="aiPlayerColor">Your color against AI</label>
+                        <select id="aiPlayerColor">
+                            <option value="red">Red — play first</option>
+                            <option value="black">Black — play second</option>
+                        </select>
+                    </div>
                     <button onclick="app.playAgainstAi()" class="btn btn-primary">
                         Play Against AI
                     </button>
@@ -588,10 +599,11 @@ class GameApp {
                 this.highlightedDiscs.has(key);
             const isMovable = this.canPlay() && this.gameState.phase === "disc_selection" &&
                 key in this.gameState.possibleDiscMoves;
+            const isSelected = this.selectedDisc && this.selectedDisc.q === disc.q && this.selectedDisc.r === disc.r;
 
             svg += `
                 <g
-                    class="disc${isHighlighted ? " highlight-target" : ""}${isMovable ? " highlight-movable" : ""}"
+                    class="disc${isHighlighted ? " highlight-target" : ""}${isMovable ? " highlight-movable" : ""}${isSelected ? " selected" : ""}"
                     data-q="${disc.q}"
                     data-r="${disc.r}"
                     ${isHighlighted ? `onclick="app.movePieceToDisc(${disc.q}, ${disc.r})"` :

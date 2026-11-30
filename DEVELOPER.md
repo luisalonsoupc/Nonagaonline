@@ -63,7 +63,7 @@ The game uses cube coordinates (q, r) for hexagonal positions:
 
 #### `moveDisc(fromQ, fromR, toQ, toR)`
 1. Validates both positions exist
-2. Checks source is outer disc
+2. Checks the disc has a clear sliding path to a legal destination
 3. Verifies no piece blocking source
 4. Ensures target touches ≥2 discs
 5. Prevents immediate re-move by opponent

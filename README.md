@@ -15,13 +15,14 @@ Players alternate turns:
 
 1. Select one of your pieces and click a green-ringed destination. The piece moves
    in that direction until it reaches another piece or the board edge.
-2. Select a blue-ringed, unoccupied outer disc and click a dashed position to place it.
+2. Select a blue-ringed, unoccupied movable disc and click a dashed position to place it.
    The position must be empty and touch at least two other discs; the disc moved by
    the opponent on the previous turn cannot be moved. A disc must also have a
    clear sliding path to its destination without touching another disc.
 
-You may change your selection before choosing a destination. Each move is final;
-after the disc is placed, the turn passes automatically to the other player.
+Selected pieces and discs are highlighted. You may change your selection before
+choosing a destination. Each move is final; after the disc is placed, the turn
+passes automatically to the other player.
 
 ### Win Condition
 First player to connect all 3 pieces adjacent to each other wins (line, triangle,
@@ -44,9 +45,9 @@ The game will be available at: `http://localhost:5000`
 
 ### Playing Against the AI
 
-Enter your name and select "Play Against AI". You play red and move first; the
-computer plays black and moves its piece and disc automatically. AI games are
-not listed in the multiplayer lobby.
+Enter your name, choose red to move first or black to move second, and select
+"Play Against AI". The computer plays the other color and moves its piece and
+disc automatically. AI games are not listed in the multiplayer lobby.
 
 ### Testing with Two Players
 

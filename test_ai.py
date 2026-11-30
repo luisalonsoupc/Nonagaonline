@@ -56,6 +56,64 @@ class AiGameTests(unittest.TestCase):
         player.disconnect()
         self.assertNotIn(created["gameId"], game_sessions)
 
+    def test_black_player_gets_ai_opening_and_can_play(self):
+        player = self.client()
+        player.emit("CREATE_GAME", {
+            "playerName": "Alice", "opponent": "ai", "playerColor": "black",
+        })
+        received = []
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            received.extend(player.get_received())
+            if sum(event["name"] == "STATE_UPDATE" for event in received) >= 2:
+                break
+            time.sleep(0.05)
+
+        created = next(event["args"][0] for event in received if event["name"] == "GAME_CREATED")
+        updates = [event["args"][0] for event in received if event["name"] == "STATE_UPDATE"]
+        self.assertEqual(received[0]["name"], "GAME_CREATED")
+        self.assertEqual(created["playerColor"], "black")
+        self.assertEqual(created["state"]["playerNames"], {"red": "AI", "black": "Alice"})
+        self.assertEqual(created["state"]["currentPlayer"], "red")
+        self.assertEqual([update["action"]["type"] for update in updates],
+                         ["PIECE_MOVED", "DISC_MOVED"])
+        self.assertEqual(updates[0]["state"]["currentPlayer"], "red")
+        self.assertEqual(updates[1]["state"]["currentPlayer"], "black")
+
+        state = updates[-1]["state"]
+        piece_id, moves = next((piece_id, moves) for piece_id, moves in state["possibleMoves"].items() if moves)
+        player.emit("MOVE_PIECE", {"pieceId": int(piece_id), "direction": moves[0]["direction"]})
+        state = events(player, "STATE_UPDATE")[0]["state"]
+        source, destinations = next(iter(state["possibleDiscMoves"].items()))
+        from_q, from_r = map(int, source.split(","))
+        destination = destinations[0]
+        player.emit("MOVE_DISC", {
+            "fromQ": from_q, "fromR": from_r,
+            "toQ": destination["q"], "toR": destination["r"],
+        })
+        updates = []
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            updates.extend(events(player, "STATE_UPDATE"))
+            if len(updates) >= 3 or (len(updates) >= 2 and updates[-1]["state"]["gameState"] == "won"):
+                break
+            time.sleep(0.05)
+        self.assertEqual(updates[0]["action"]["type"], "DISC_MOVED")
+        self.assertEqual(updates[1]["action"]["type"], "PIECE_MOVED")
+        self.assertEqual(updates[1]["state"]["currentPlayer"], "red")
+        if updates[-1]["state"]["gameState"] == "won":
+            self.assertEqual(updates[-1]["state"]["winner"], "red")
+        else:
+            self.assertEqual(updates[2]["action"]["type"], "DISC_MOVED")
+            self.assertEqual(updates[2]["state"]["currentPlayer"], "black")
+
+    def test_invalid_ai_color_is_rejected(self):
+        player = self.client()
+        player.emit("CREATE_GAME", {
+            "playerName": "Alice", "opponent": "ai", "playerColor": "green",
+        })
+        self.assertEqual(events(player, "ERROR")[0]["message"], "Invalid player color")
+
     def test_ai_completes_both_moves_and_returns_turn(self):
         player = self.client()
         created = self.create_ai_game(player)

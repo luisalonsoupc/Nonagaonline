@@ -3,7 +3,7 @@ Game logic for Nonagaonline
 Abstract strategy game for 2 players with hexagonal board
 """
 
-import heapq
+from collections import deque
 import math
 
 HEX_DIRECTIONS = [
@@ -166,14 +166,13 @@ class Game:
         return {"success": True, "path": destination["path"]}
 
     def possible_disc_moves(self):
-        """Find eligible outer discs and empty positions touching two remaining discs."""
+        """Find movable discs and empty positions touching two remaining discs."""
         if self._disc_moves is not None:
             return self._disc_moves
         moves = {}
         occupied = {(piece["q"], piece["r"]) for piece in self.pieces}
         for from_key, disc in self.board.items():
-            if (disc["type"] != "ring2" or from_key == self.last_moved_disc or
-                    (disc["q"], disc["r"]) in occupied):
+            if from_key == self.last_moved_disc or (disc["q"], disc["r"]) in occupied:
                 continue
             remaining = {key for key in self.board if key != from_key}
             candidates = set()
@@ -192,10 +191,10 @@ class Game:
                 )
                 if touching >= 2:
                     candidates_with_neighbors.append((q, r))
-            obstacles = [self.disc_pixel(self.board[key]["q"], self.board[key]["r"]) for key in remaining]
+            obstacles = {(self.board[key]["q"], self.board[key]["r"]) for key in remaining}
             paths = self.disc_sliding_paths(
-                self.disc_pixel(disc["q"], disc["r"]),
-                [self.disc_pixel(q, r) for q, r in candidates_with_neighbors],
+                (disc["q"], disc["r"]),
+                candidates_with_neighbors,
                 obstacles,
             )
             destinations = [
@@ -213,67 +212,62 @@ class Game:
 
     @staticmethod
     def disc_sliding_paths(start, targets, obstacles):
-        """Find collision-free polygonal paths around the other discs."""
+        """Find paths through unoccupied hex positions, returning pixel coordinates."""
         if not targets:
             return []
 
-        clearance = 60.05
-        sides = 32
-        vertex_radius = 60.1 / math.cos(math.pi / sides)
-        vertices = []
-        for ox, oy in obstacles:
-            for index in range(sides):
-                angle = 2 * math.pi * index / sides
-                point = (ox + vertex_radius * math.cos(angle), oy + vertex_radius * math.sin(angle))
-                if all(math.hypot(point[0] - x, point[1] - y) >= clearance for x, y in obstacles):
-                    vertices.append(point)
+        positions = [start, *targets, *obstacles]
+        min_q = min(q for q, _ in positions) - 2
+        max_q = max(q for q, _ in positions) + 2
+        min_r = min(r for _, r in positions) - 2
+        max_r = max(r for _, r in positions) + 2
+        previous = {start: None}
+        queue = deque([start])
+        remaining_targets = set(targets)
 
-        points = [start] + targets + vertices
-        distances = [math.inf] * len(points)
-        previous = [None] * len(points)
-        distances[0] = 0
-        queue = [(0, 0)]
-        remaining_targets = set(range(1, len(targets) + 1))
+        # Empty neighboring positions have 60px clearance, exceeding the 55px
+        # disc diameter. Adjacent occupied positions form impassable barriers,
+        # so the empty hex grid covers every reachable region.
+        while queue and remaining_targets:
+            q, r = queue.popleft()
+            remaining_targets.discard((q, r))
+            for direction in HEX_DIRECTIONS:
+                neighbor = (q + direction["q"], r + direction["r"])
+                if (min_q <= neighbor[0] <= max_q and min_r <= neighbor[1] <= max_r and
+                        neighbor not in obstacles and neighbor not in previous):
+                    previous[neighbor] = (q, r)
+                    queue.append(neighbor)
 
         def segment_clear(a, b):
             dx, dy = b[0] - a[0], b[1] - a[1]
             length_squared = dx * dx + dy * dy
-            for x, y in obstacles:
-                if (x < min(a[0], b[0]) - clearance or x > max(a[0], b[0]) + clearance or
-                        y < min(a[1], b[1]) - clearance or y > max(a[1], b[1]) + clearance):
-                    continue
+            for q, r in obstacles:
+                x, y = Game.disc_pixel(q, r)
                 t = max(0, min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / length_squared))
-                if (a[0] + t * dx - x) ** 2 + (a[1] + t * dy - y) ** 2 < clearance ** 2:
+                if (a[0] + t * dx - x) ** 2 + (a[1] + t * dy - y) ** 2 < 59.5 ** 2:
                     return False
             return True
 
-        while queue and remaining_targets:
-            distance, index = heapq.heappop(queue)
-            if distance != distances[index]:
-                continue
-            remaining_targets.discard(index)
-            for next_index, point in enumerate(points):
-                if next_index == index:
-                    continue
-                length = math.hypot(point[0] - points[index][0], point[1] - points[index][1])
-                if length == 0:
-                    continue
-                next_distance = distance + length
-                if next_distance < distances[next_index] and segment_clear(points[index], point):
-                    distances[next_index] = next_distance
-                    previous[next_index] = index
-                    heapq.heappush(queue, (next_distance, next_index))
-
         paths = []
-        for index in range(1, len(targets) + 1):
-            if math.isinf(distances[index]):
+        for target in targets:
+            if target not in previous:
                 paths.append(None)
                 continue
             path = []
-            while index is not None:
-                path.append(points[index])
-                index = previous[index]
-            paths.append(list(reversed(path)))
+            position = target
+            while position is not None:
+                path.append(Game.disc_pixel(*position))
+                position = previous[position]
+            path.reverse()
+            simplified = [path[0]]
+            index = 0
+            while index < len(path) - 1:
+                next_index = len(path) - 1
+                while next_index > index + 1 and not segment_clear(path[index], path[next_index]):
+                    next_index -= 1
+                simplified.append(path[next_index])
+                index = next_index
+            paths.append(simplified)
         return paths
 
     def get_adjacent_positions(self, q, r):

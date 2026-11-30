@@ -49,8 +49,8 @@ def player_name(data):
 def session_state(session):
     state = session["game"].get_state()
     state["playerNames"] = {
-        "red": session["player1_name"],
-        "black": session["player2_name"],
+        session["player1_color"]: session["player1_name"],
+        session["player2_color"]: session["player2_name"],
     }
     state["isAiGame"] = session["is_ai"]
     return state
@@ -116,6 +116,11 @@ def on_create_game(data):
     if opponent not in ("player", "ai"):
         emit("ERROR", {"message": "Invalid opponent"})
         return
+    player_color = data.get("playerColor", "red") if opponent == "ai" else "red"
+    if player_color not in ("red", "black"):
+        emit("ERROR", {"message": "Invalid player color"})
+        return
+    opponent_color = "black" if player_color == "red" else "red"
     with sessions_lock:
         if request.sid in player_to_room:
             emit("ERROR", {"message": "Already in a game"})
@@ -125,17 +130,18 @@ def on_create_game(data):
             game_id = generate_game_id()
         game = Game()
 
-        game_sessions[game_id] = {
+        session = {
             "game": game,
             "player1": request.sid,
-            "player1_color": "red",
+            "player1_color": player_color,
             "player1_name": name,
             "player2": None,
-            "player2_color": "black",
+            "player2_color": opponent_color,
             "player2_name": "AI" if opponent == "ai" else None,
             "is_ai": opponent == "ai",
             "lock": Lock(),
         }
+        game_sessions[game_id] = session
 
         player_to_room[request.sid] = game_id
         join_room(game_id)
@@ -144,11 +150,13 @@ def on_create_game(data):
             "GAME_CREATED",
             {
                 "gameId": game_id,
-                "playerColor": "red",
-                "state": session_state(game_sessions[game_id]),
+                "playerColor": player_color,
+                "state": session_state(session),
             },
         )
         broadcast_open_games()
+    if session["is_ai"] and game.current_player == opponent_color:
+        socketio.start_background_task(play_ai_turn, session, game_id)
     print(f"Game created: {game_id}")
 
 
@@ -264,7 +272,8 @@ def on_move_disc(data):
             "to": {"q": data["toQ"], "r": data["toR"]},
             "path": result["path"],
         })
-        if session["is_ai"] and game.game_state == "active" and game.current_player == "black":
+        if (session["is_ai"] and game.game_state == "active" and
+                game.current_player == session["player2_color"]):
             socketio.start_background_task(play_ai_turn, session, game_id)
 
 
@@ -291,7 +300,7 @@ def play_ai_turn(session, game_id):
             if game_sessions.get(game_id) is not session:
                 return
         game = session["game"]
-        if game.game_state != "active" or game.current_player != "black":
+        if game.game_state != "active" or game.current_player != session["player2_color"]:
             return
 
         move = choose_piece_move(game)

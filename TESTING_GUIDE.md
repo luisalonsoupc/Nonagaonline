@@ -28,7 +28,7 @@
 - **Phase 2**: After piece moves, yellow highlighted discs are shown
   - Movable discs have yellow fill and orange stroke
   - Non-movable discs have normal gray color
-  - Only outer ring (ring2) discs can be moved
+  - Any unoccupied disc with a clear sliding path to a legal destination can be moved
   - Blocked discs (with pieces on them) are skipped
 
 ### ✅ Disc Movement Preview
