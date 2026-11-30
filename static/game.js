@@ -159,15 +159,14 @@ class GameApp {
 
         const start = this.hexToPixel(from.q, from.r);
         const end = this.hexToPixel(to.q, to.r);
-        const path = data.action.type === "DISC_MOVED"
-            ? data.action.path.map(point => ({ x: point.x + this.boardOffset.x, y: point.y + this.boardOffset.y }))
-            : [start, end];
-        const lengths = path.slice(1).map((point, index) =>
-            Math.hypot(point.x - path[index].x, point.y - path[index].y));
-        const pathLength = lengths.reduce((sum, length) => sum + length, 0);
+        const path = [start, end];
+        const pathLength = Math.hypot(end.x - start.x, end.y - start.y);
         const oldView = svg.getAttribute("viewBox").split(" ").map(Number);
         const newView = this.getBoardViewBox(data.state);
         const isDisc = data.action.type === "DISC_MOVED";
+        if (isDisc) {
+            svg.insertBefore(element, svg.querySelector(".disc-destinations"));
+        }
         const minX = Math.min(oldView[0], newView[0], ...path.map(point => point.x - 45));
         const minY = Math.min(oldView[1], newView[1], ...path.map(point => point.y - 45));
         const maxX = Math.max(oldView[0] + oldView[2], newView[0] + newView[2], ...path.map(point => point.x + 45));
@@ -194,14 +193,8 @@ class GameApp {
                 const elapsed = Math.min(now - started, duration);
                 const progress = Math.max(0, Math.min((elapsed - cameraDuration) / moveDuration, 1));
                 const eased = progress * progress * (3 - 2 * progress);
-                let distance = pathLength * eased;
-                let segment = 0;
-                while (segment < lengths.length - 1 && distance > lengths[segment]) {
-                    distance -= lengths[segment++];
-                }
-                const fraction = lengths[segment] ? distance / lengths[segment] : 0;
-                const x = path[segment].x + (path[segment + 1].x - path[segment].x) * fraction;
-                const y = path[segment].y + (path[segment + 1].y - path[segment].y) * fraction;
+                const x = start.x + (end.x - start.x) * eased;
+                const y = start.y + (end.y - start.y) * eased;
                 element.setAttribute("transform", `translate(${x - start.x} ${y - start.y})`);
                 let view;
                 if (!isDisc) {
