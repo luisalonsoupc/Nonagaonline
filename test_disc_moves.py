@@ -17,6 +17,30 @@ def assert_clear_path(test, path, obstacles):
 
 
 class DiscMoveTests(unittest.TestCase):
+    def test_disc_animation_follows_board_without_long_detour(self):
+        game = Game()
+        self.assertTrue(game.move_piece(0, 3)["success"])
+        destination = next(
+            move for move in game.possible_disc_moves()["2,-1"]
+            if (move["q"], move["r"]) == (-3, 1)
+        )
+        legal_path = destination["path"]
+        obstacles = [game.disc_pixel(d["q"], d["r"]) for key, d in game.board.items() if key != "2,-1"]
+        animation_path = game.move_disc(2, -1, -3, 1)["path"]
+        length = lambda path: sum(
+            math.hypot(a["x"] - b["x"], a["y"] - b["y"])
+            for a, b in zip(path, path[1:])
+        )
+        self.assertGreater(len(animation_path), 2)
+        self.assertLess(length(animation_path), length(legal_path) * 0.75)
+        for start, end in zip(animation_path, animation_path[1:]):
+            dx, dy = end["x"] - start["x"], end["y"] - start["y"]
+            length_squared = dx * dx + dy * dy
+            for x, y in obstacles:
+                t = max(0, min(1, ((x - start["x"]) * dx + (y - start["y"]) * dy) / length_squared))
+                distance = math.hypot(start["x"] + t * dx - x, start["y"] + t * dy - y)
+                self.assertGreaterEqual(distance + 1e-5, 68.9)
+
     def test_discs_wedged_by_touching_neighbors_are_not_selectable(self):
         game = Game()
         self.assertTrue(game.move_piece(2, 0)["success"])

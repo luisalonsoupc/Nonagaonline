@@ -20,8 +20,7 @@ Players alternate turns:
    the opponent on the previous turn cannot be moved. A disc must also have a
    clear sliding path to its destination without overlapping or moving another disc.
    For this rule, adjacent discs count as touching even though they are drawn
-   with a small gap. The animation shows the disc moving directly over the board;
-   it does not depict the path used to check whether the move is legal.
+   with a small gap. The disc animation follows a close path around the board.
 
 Selected pieces and discs are highlighted. You may change your selection before
 choosing a destination. Each move is final; after the disc is placed, the turn

@@ -4,6 +4,7 @@ Abstract strategy game for 2 players with hexagonal board
 """
 
 from collections import deque
+import heapq
 from itertools import combinations
 import math
 
@@ -154,6 +155,12 @@ class Game:
         if destination is None:
             return {"success": False, "error": "Invalid disc move"}
 
+        obstacles = [
+            self.disc_pixel(disc["q"], disc["r"])
+            for key, disc in self.board.items() if key != from_key
+        ]
+        animation_path = self.disc_animation_path(destination["path"], obstacles)
+
         # Move the disc
         moved_disc = self.board[from_key]
         del self.board[from_key]
@@ -164,7 +171,7 @@ class Game:
         self.last_moved_disc = to_key
         self._disc_moves = None
         self.end_turn()
-        return {"success": True, "path": destination["path"]}
+        return {"success": True, "path": animation_path}
 
     def possible_disc_moves(self):
         """Find movable discs and empty positions touching two remaining discs."""
@@ -210,6 +217,64 @@ class Game:
     @staticmethod
     def disc_pixel(q, r):
         return (60 * q, 40 * math.sqrt(3) * (r + q / 2))
+
+    @staticmethod
+    def disc_animation_path(legal_path, obstacles):
+        """Find a short visual path close to the rendered discs."""
+        clearance = 68.9
+        clearance_squared = clearance ** 2
+        sides = 72
+        radius = (clearance + 0.01) / math.cos(math.pi / sides)
+        points = [(point["x"], point["y"]) for point in legal_path]
+        for ox, oy in obstacles:
+            for index in range(sides):
+                angle = 2 * math.pi * index / sides
+                point = (ox + radius * math.cos(angle), oy + radius * math.sin(angle))
+                if all((point[0] - x) ** 2 + (point[1] - y) ** 2 >= clearance_squared
+                       for x, y in obstacles):
+                    points.append(point)
+
+        def segment_clear(a, b):
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            length_squared = dx * dx + dy * dy
+            for x, y in obstacles:
+                if (x < min(a[0], b[0]) - clearance or x > max(a[0], b[0]) + clearance or
+                        y < min(a[1], b[1]) - clearance or y > max(a[1], b[1]) + clearance):
+                    continue
+                t = max(0, min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / length_squared))
+                if (a[0] + t * dx - x) ** 2 + (a[1] + t * dy - y) ** 2 < clearance_squared:
+                    return False
+            return True
+
+        distances = [math.inf] * len(points)
+        distances[0] = 0
+        previous = [None] * len(points)
+        queue = [(0, 0)]
+        target = len(legal_path) - 1
+        while queue:
+            distance, index = heapq.heappop(queue)
+            if distance != distances[index]:
+                continue
+            if index == target:
+                break
+            for next_index, point in enumerate(points):
+                if next_index == index:
+                    continue
+                length = math.hypot(point[0] - points[index][0], point[1] - points[index][1])
+                next_distance = distance + length
+                if length and next_distance < distances[next_index] and segment_clear(points[index], point):
+                    distances[next_index] = next_distance
+                    previous[next_index] = index
+                    heapq.heappush(queue, (next_distance, next_index))
+
+        if math.isinf(distances[target]):
+            raise RuntimeError("Could not construct a disc animation path")
+        path = []
+        index = target
+        while index is not None:
+            path.append({"x": points[index][0], "y": points[index][1]})
+            index = previous[index]
+        return list(reversed(path))
 
     @staticmethod
     def disc_sliding_paths(start, targets, obstacles):
